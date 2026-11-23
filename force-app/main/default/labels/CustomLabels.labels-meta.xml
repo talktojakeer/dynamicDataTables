@@ -46,4 +46,11 @@ fir.hr2@mailinator.com</value>
         <shortDescription>Availability email intro</shortDescription>
         <value>Please confirm whether the following employees who report to you will be available during the upcoming scheduled period</value>
     </labels>
+     <labels>
+        <fullName>Availability_Form_Base_URL</fullName>
+        <language>en_US</language>
+        <protected>false</protected>
+        <shortDescription>Availability form base URL</shortDescription>
+        <value>not-configured</value>
+    </labels>
 </CustomLabels>

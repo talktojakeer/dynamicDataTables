@@ -1,110 +1,76 @@
 /**
- * Inbound email handler for supervisor availability replies.
+ * Inbound handler for the supervisor's YES/NO reply.
  *
- * Expected reply lines (one per employee), pipe-delimited:
- *   00012345 | Available | Yes | optional comment
- *   00012346 | Not Available | Yes | 2026-12-01 to 2026-12-10 | optional comment
- *
- * Security: a line only updates its Case if the sender's address matches that
- * Case's Availability_Supervisor_Email__c (the address we sent the request to).
+ * The reply body carries a ref token, e.g.  "YES  [ref:ab12...]".
+ * - Find the batch by Availability_Batch_Token__c.
+ * - Only act if the sender matches Availability_Supervisor_Email__c on the batch.
+ * - YES -> mark the batch confirmed and send HR-171 emails (to the supervisor).
+ * - NO  -> mark the batch declined.
  */
 global without sharing class AvailabilityReplyHandler implements Messaging.InboundEmailHandler {
 
-    static final Map<String, String> AVAIL = new Map<String, String>{
-        'available' => 'Available',
-        'not available' => 'Not Available',
-        'partially available' => 'Partially Available'
-    };
-    static final Map<String, String> CONFIRM = new Map<String, String>{
-        'yes' => 'Yes', 'no' => 'No'
-    };
-    // Matches "2026-12-01 to 2026-12-10"
-    static final Pattern DATE_RANGE =
-        Pattern.compile('(\\d{4}-\\d{2}-\\d{2})\\s*(?:to|-)\\s*(\\d{4}-\\d{2}-\\d{2})');
+    static final Pattern REF   = Pattern.compile('(?i)ref:\\s*([a-f0-9]{8,})');
+    static final Pattern YESP  = Pattern.compile('(?mi)\\bYES\\b');
+    static final Pattern NOP   = Pattern.compile('(?mi)\\bNO\\b');
 
     global Messaging.InboundEmailResult handleInboundEmail(Messaging.InboundEmail email,
                                                            Messaging.InboundEnvelope envelope) {
         Messaging.InboundEmailResult result = new Messaging.InboundEmailResult();
-        String sender = (envelope != null && envelope.fromAddress != null)
-            ? envelope.fromAddress.toLowerCase() : '';
-        String bodyText = String.isNotBlank(email.plainTextBody) ? email.plainTextBody : email.htmlBody;
-
-        // 1) Parse the reply into a map of CaseNumber -> parsed values.
-        Map<String, ParsedLine> parsed = new Map<String, ParsedLine>();
-        if (String.isNotBlank(bodyText)) {
-            for (String raw : bodyText.split('\n')) {
-                ParsedLine pl = parseLine(raw);
-                if (pl != null) parsed.put(pl.caseNumber, pl);
-            }
-        }
-        if (parsed.isEmpty()) {
-            result.success = true; // nothing to do, don't bounce
-            return result;
-        }
-
-        // 2) Load those Cases and apply, but only where the sender is authorised.
-        List<Case> toUpdate = new List<Case>();
-        for (Case c : [
-            SELECT Id, CaseNumber, Availability_Supervisor_Email__c, Availability_Request_Status__c
-            FROM Case WHERE CaseNumber IN :parsed.keySet()
-        ]) {
-            ParsedLine pl = parsed.get(c.CaseNumber);
-            if (pl == null) continue;
-            String authorised = c.Availability_Supervisor_Email__c == null
-                ? '' : c.Availability_Supervisor_Email__c.toLowerCase();
-            if (authorised == '' || authorised != sender) continue; // ignore unauthorised sender
-
-            c.Availability_Response__c      = pl.availability;
-            c.Availability_Confirmation__c  = pl.confirmation;
-            c.Unavailable_From__c           = pl.fromDate;
-            c.Unavailable_To__c             = pl.toDate;
-            c.Availability_Comments__c      = pl.comment;
-            c.Availability_Responded_Date__c = Datetime.now();
-            c.Availability_Request_Status__c = 'Responded';
-            toUpdate.add(c);
-        }
-        if (!toUpdate.isEmpty()) {
-            try { update toUpdate; } catch (Exception e) { System.debug('Availability reply update failed: ' + e.getMessage()); }
-        }
         result.success = true;
+
+        String sender = (envelope != null && envelope.fromAddress != null) ? envelope.fromAddress.toLowerCase() : '';
+        String body = String.isNotBlank(email.plainTextBody) ? email.plainTextBody : email.htmlBody;
+        String subject = email.subject == null ? '' : email.subject;
+        if (String.isBlank(body)) body = '';
+
+        // token can be in body or subject
+        String token = extractToken(body);
+        if (token == null) token = extractToken(subject);
+        if (token == null) return result; // not one of our YES/NO replies
+
+        // decide YES/NO from the top of the reply (before quoted history)
+        String head = body.length() > 400 ? body.substring(0, 400) : body;
+        Boolean yes = YESP.matcher(head).find();
+        Boolean no  = NOP.matcher(head).find();
+        String decision = (yes && !no) ? 'Yes' : (no && !yes ? 'No' : null);
+        if (decision == null) return result; // ambiguous - ignore
+
+        List<Case> batch = [
+            SELECT Id, Availability_Supervisor_Email__c
+            FROM Case WHERE Availability_Batch_Token__c = :token
+        ];
+        if (batch.isEmpty()) return result;
+
+        // authorise: sender must match the address we sent to
+        String authEmail = null;
+        List<Case> mine = new List<Case>();
+        for (Case c : batch) {
+            String to = c.Availability_Supervisor_Email__c == null ? '' : c.Availability_Supervisor_Email__c.toLowerCase();
+            if (to != '' && to == sender) { mine.add(c); authEmail = c.Availability_Supervisor_Email__c; }
+        }
+        if (mine.isEmpty()) return result; // unauthorised sender
+
+        List<Case> toUpdate = new List<Case>();
+        for (Case c : mine) {
+            toUpdate.add(new Case(
+                Id = c.Id,
+                Availability_Confirmation__c     = decision,
+                Availability_Responded_Date__c   = Datetime.now(),
+                Availability_Request_Status__c   = 'Responded'
+            ));
+        }
+        try { update toUpdate; } catch (Exception e) { System.debug('YES/NO update failed: ' + e.getMessage()); }
+
+        if (decision == 'Yes') {
+            try { HR171RequestService.sendForBatch(token, authEmail); }
+            catch (Exception e) { System.debug('HR-171 send failed: ' + e.getMessage()); }
+        }
         return result;
     }
 
-    class ParsedLine {
-        String caseNumber, availability, confirmation, comment;
-        Date fromDate, toDate;
-    }
-
-    private ParsedLine parseLine(String raw) {
-        if (String.isBlank(raw) || !raw.contains('|')) return null;
-        List<String> parts = raw.split('\\|');
-        if (parts.size() < 3) return null;
-
-        String caseNum = parts[0].trim();
-        if (!Pattern.matches('\\d{1,}', caseNum)) return null; // first token must be a case number
-
-        String availKey = parts[1].trim().toLowerCase();
-        if (!AVAIL.containsKey(availKey)) return null; // not a real reply line
-
-        ParsedLine pl = new ParsedLine();
-        pl.caseNumber = caseNum;
-        pl.availability = AVAIL.get(availKey);
-        pl.confirmation = CONFIRM.get(parts.size() > 2 ? parts[2].trim().toLowerCase() : '');
-
-        // Remaining tokens: a date range (if present) and/or a comment.
-        List<String> commentBits = new List<String>();
-        for (Integer i = 3; i < parts.size(); i++) {
-            String tok = parts[i].trim();
-            if (String.isBlank(tok)) continue;
-            Matcher m = DATE_RANGE.matcher(tok);
-            if (m.find()) {
-                pl.fromDate = Date.valueOf(m.group(1));
-                pl.toDate   = Date.valueOf(m.group(2));
-            } else {
-                commentBits.add(tok);
-            }
-        }
-        if (!commentBits.isEmpty()) pl.comment = String.join(commentBits, ' ');
-        return pl;
+    private String extractToken(String text) {
+        if (String.isBlank(text)) return null;
+        Matcher m = REF.matcher(text);
+        return m.find() ? m.group(1).toLowerCase() : null;
     }
 }

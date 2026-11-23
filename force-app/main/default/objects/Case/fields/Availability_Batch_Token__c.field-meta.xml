@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Availability_Batch_Token__c</fullName>
+    <label>Availability Batch Token</label>
+    <description>Shared token stamped on every Case in one supervisor email, used to match the supervisor's YES/NO reply back to this batch.</description>
+    <type>Text</type>
+    <length>64</length>
+    <externalId>true</externalId>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+</CustomField>

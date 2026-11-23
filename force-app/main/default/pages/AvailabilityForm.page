@@ -1,0 +1,70 @@
+<apex:page controller="AvailabilityFormController" action="{!init}"
+           showHeader="false" sidebar="false" standardStylesheets="true"
+           docType="html-5.0" title="Employee Availability" applyHtmlTag="true">
+    <style>
+        body { font-family: Arial, sans-serif; background:#f4f6f9; }
+        .wrap { max-width:560px; margin:24px auto; background:#fff; padding:28px;
+                border-radius:8px; box-shadow:0 1px 4px rgba(0,0,0,.12); }
+        h1 { font-size:20px; margin:0 0 4px; }
+        .sub { color:#555; margin:0 0 20px; font-size:14px; }
+        label { display:block; font-weight:bold; margin:16px 0 4px; font-size:14px; }
+        select, input, textarea { width:100%; padding:8px; border:1px solid #c7ccd4;
+                border-radius:4px; font-size:14px; box-sizing:border-box; }
+        .btn { margin-top:22px; background:#0b5cab; color:#fff; border:none;
+               padding:11px 20px; border-radius:4px; font-size:15px; cursor:pointer; }
+        .err { color:#b00; background:#fde7e7; padding:10px 12px; border-radius:4px;
+               margin:14px 0; font-size:14px; }
+        .ok  { color:#1a7a3c; background:#e7f6ec; padding:14px; border-radius:4px; font-size:15px; }
+        .note{ color:#8a6d00; background:#fff6da; padding:10px 12px; border-radius:4px;
+               margin:12px 0; font-size:14px; }
+    </style>
+    <div class="wrap">
+        <apex:form rendered="{!validLink && !submitted}">
+            <h1>Employee Availability</h1>
+            <p class="sub">Please confirm availability for <b>{!employeeName}</b> during the upcoming period.</p>
+
+            <apex:outputPanel rendered="{!alreadyResponded}" layout="block" styleClass="note">
+                A response was already submitted for this employee. Submitting again will update it.
+            </apex:outputPanel>
+            <apex:outputPanel rendered="{!errorMessage != null}" layout="block" styleClass="err">
+                {!errorMessage}
+            </apex:outputPanel>
+
+            <label>Availability</label>
+            <apex:selectList value="{!availability}" size="1">
+                <apex:selectOption itemValue=""  itemLabel="-- Select --"/>
+                <apex:selectOption itemValue="Available" itemLabel="Available"/>
+                <apex:selectOption itemValue="Not Available" itemLabel="Not Available"/>
+                <apex:selectOption itemValue="Partially Available" itemLabel="Partially Available"/>
+            </apex:selectList>
+
+            <label>Confirmation</label>
+            <apex:selectList value="{!confirmation}" size="1">
+                <apex:selectOption itemValue=""    itemLabel="-- Select --"/>
+                <apex:selectOption itemValue="Yes" itemLabel="Yes"/>
+                <apex:selectOption itemValue="No"  itemLabel="No"/>
+            </apex:selectList>
+
+            <label>Unavailable From (if not fully available)</label>
+            <apex:input type="date" value="{!unavailableFrom}"/>
+
+            <label>Unavailable To</label>
+            <apex:input type="date" value="{!unavailableTo}"/>
+
+            <label>Comments</label>
+            <apex:inputTextarea value="{!comments}" rows="3"/>
+
+            <apex:commandButton value="Submit Response" action="{!submit}" styleClass="btn"/>
+        </apex:form>
+
+        <apex:outputPanel rendered="{!submitted}" layout="block">
+            <h1>Thank you</h1>
+            <p class="ok">Your availability response for {!employeeName} has been recorded.</p>
+        </apex:outputPanel>
+
+        <apex:outputPanel rendered="{!!validLink && !submitted}" layout="block">
+            <h1>Link not available</h1>
+            <p class="err">{!IF(errorMessage != null, errorMessage, 'This link is not valid.')}</p>
+        </apex:outputPanel>
+    </div>
+</apex:page>

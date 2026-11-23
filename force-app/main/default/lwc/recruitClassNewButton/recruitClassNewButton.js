@@ -166,6 +166,7 @@ export default class RecruitClassNewButton extends LightningElement {
             [RECORD_TYPE_ID.fieldApiName]: this.recordTypeId,
             FAQP_Group_Type__c           : this.groupType
         };
+        console.log('Recordtype check '+ JSON.stringify(fields))
         return createRecord({ apiName: RECRUIT_CLASS.objectApiName, fields })
             .then(record => { this.newAccountId = record.id; })
             .catch(error => { throw error; });

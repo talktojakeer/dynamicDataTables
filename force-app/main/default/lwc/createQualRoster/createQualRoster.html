@@ -180,7 +180,7 @@
                     </div>
                     <div class="mass-field-item">
                         <label class="field-label">Sight Type</label>
-                        <select class="field-input" value={massSightType} onchange={handleMassSightTypeChange} disabled={isMassSightTypeDisabled}>
+                        <select class="field-input" data-mass="sight" value={massSightType} onchange={handleMassSightTypeChange} disabled={isMassSightTypeDisabled}>
                             <option value="">-- Select --</option>
                             <template for:each={massSightTypeOptions} for:item="opt">
                                 <option key={opt.value} value={opt.value}>{opt.label}</option>

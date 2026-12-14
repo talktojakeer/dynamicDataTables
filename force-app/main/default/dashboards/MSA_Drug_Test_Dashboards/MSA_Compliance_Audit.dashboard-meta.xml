@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dashboard xmlns="http://soap.sforce.com/2006/04/metadata">
+    <title>MSA Compliance &amp; Audit</title>
+    <description>Core compliance view for the MSA Drug Test program: 6-month hold, supervisor outcomes, HR-171.</description>
+    <dashboardType>LoggedInUser</dashboardType>
+    <backgroundEndColor>#FFFFFF</backgroundEndColor>
+    <backgroundStartColor>#FFFFFF</backgroundStartColor>
+    <backgroundFadeDirection>Diagonal</backgroundFadeDirection>
+    <textColor>#000000</textColor>
+    <titleColor>#000000</titleColor>
+    <titleSize>12</titleSize>
+    <leftSection>
+        <columnSize>Medium</columnSize>
+        <components>
+            <componentType>Table</componentType>
+            <header>Employees tested in last 6 months (Random)</header>
+            <indicatorHighColor>#54C254</indicatorHighColor>
+            <indicatorLowColor>#C25454</indicatorLowColor>
+            <indicatorMiddleColor>#E6E64D</indicatorMiddleColor>
+            <report>MSA_Drug_Test_Reports/Employees_Tested_Last_6_Months</report>
+        </components>
+        <components>
+            <autoselectColumnsFromReport>true</autoselectColumnsFromReport>
+            <chartAxisRange>Auto</chartAxisRange>
+            <componentType>Bar</componentType>
+            <displayUnits>Integer</displayUnits>
+            <drillEnabled>false</drillEnabled>
+            <enableHover>true</enableHover>
+            <expandOthers>true</expandOthers>
+            <header>Supervisor confirmation outcomes</header>
+            <legendPosition>Right</legendPosition>
+            <report>MSA_Drug_Test_Reports/Supervisor_Confirmation_Outcomes</report>
+            <showValues>true</showValues>
+            <sortBy>RowValueDescending</sortBy>
+            <useReportChart>false</useReportChart>
+        </components>
+        <components>
+            <componentType>Table</componentType>
+            <header>HR-171 sent by supervisor</header>
+            <indicatorHighColor>#54C254</indicatorHighColor>
+            <indicatorLowColor>#C25454</indicatorLowColor>
+            <indicatorMiddleColor>#E6E64D</indicatorMiddleColor>
+            <report>MSA_Drug_Test_Reports/HR171_Sent_By_Supervisor</report>
+        </components>
+    </leftSection>
+    <rightSection>
+        <columnSize>Medium</columnSize>
+        <components>
+            <autoselectColumnsFromReport>true</autoselectColumnsFromReport>
+            <chartAxisRange>Auto</chartAxisRange>
+            <componentType>Donut</componentType>
+            <displayUnits>Integer</displayUnits>
+            <drillEnabled>false</drillEnabled>
+            <enableHover>true</enableHover>
+            <expandOthers>true</expandOthers>
+            <header>Availability request status</header>
+            <legendPosition>Right</legendPosition>
+            <report>MSA_Drug_Test_Reports/Availability_Request_Status_Funnel</report>
+            <showValues>true</showValues>
+            <sortBy>RowValueDescending</sortBy>
+            <useReportChart>false</useReportChart>
+        </components>
+        <components>
+            <autoselectColumnsFromReport>true</autoselectColumnsFromReport>
+            <chartAxisRange>Auto</chartAxisRange>
+            <componentType>Line</componentType>
+            <displayUnits>Integer</displayUnits>
+            <drillEnabled>false</drillEnabled>
+            <enableHover>true</enableHover>
+            <expandOthers>true</expandOthers>
+            <header>Random tests per month</header>
+            <legendPosition>Bottom</legendPosition>
+            <report>MSA_Drug_Test_Reports/Random_Tests_By_Month</report>
+            <showValues>false</showValues>
+            <sortBy>RowLabelAscending</sortBy>
+            <useReportChart>false</useReportChart>
+        </components>
+    </rightSection>
+</Dashboard>

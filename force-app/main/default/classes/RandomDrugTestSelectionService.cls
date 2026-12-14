@@ -8,6 +8,7 @@ public with sharing class RandomDrugTestSelectionService {
     @TestVisible static final String STATUS_COMPLETED  = 'Completed';
     @TestVisible static final String DEFAULT_PRIORITY  = 'Medium';
     static final Integer MAX_SELECTION = 1000;   // keep in sync with the flow validation rule
+    @TestVisible static final Integer HOLD_MONTHS  = 6;   // Rule 3: months an employee is held after a Random selection
     // ===================================================
 
     public class SelectionResult {
@@ -41,7 +42,7 @@ public with sharing class RandomDrugTestSelectionService {
             return fail(res, 'No active, random-eligible job codes are configured.');
         }
 
-        List<Account> pool = getEligiblePool(eligibleJobCodes);
+        List<Account> pool = getEligiblePool(eligibleJobCodes, rtId, selectionDate);
         res.eligibleCount = pool.size();
         if (pool.isEmpty()) {
             return fail(res, 'No eligible employees are available for random selection.');
@@ -77,17 +78,6 @@ public with sharing class RandomDrugTestSelectionService {
         res.message = (cases.size() < requested)
             ? 'Only ' + cases.size() + ' eligible employee(s) were available, so all of them were selected (requested ' + requested + ').'
             : cases.size() + ' employee(s) randomly selected.';
-
-                // Ask each supervisor to confirm availability. An email problem must never undo the selection.
-        try {
-            AvailabilityRequestService.RequestResult ar = AvailabilityRequestService.sendRequests(res.caseIds);
-            res.message += ' Availability requests sent to ' + ar.supervisorsEmailed + ' supervisor(s)';
-            res.message += ar.casesSkipped > 0
-                ? '; ' + ar.casesSkipped + ' employee(s) skipped (no supervisor/email or send failed).'
-                : '.';
-        } catch (Exception e) {
-            res.message += ' Availability emails could not be sent: ' + e.getMessage();
-        }
         return res;
     }
 
@@ -107,7 +97,8 @@ public with sharing class RandomDrugTestSelectionService {
     }
 
     @TestVisible
-    private static List<Account> getEligiblePool(Set<String> eligibleJobCodes) {
+    private static List<Account> getEligiblePool(Set<String> eligibleJobCodes, Id rtId, Date selectionDate) {
+        Date holdCutoff = selectionDate.addMonths(-HOLD_MONTHS);
         return [
             SELECT Id, Name, PersonContactId
             FROM Account
@@ -117,6 +108,15 @@ public with sharing class RandomDrugTestSelectionService {
               AND On_Leave__c = false
               AND Has_Open_Absence_Case__c = false
               AND (Pool_Hold_Until__c = null OR Pool_Hold_Until__c < TODAY)
+              AND Id NOT IN (
+                    SELECT AccountId
+                    FROM Case
+                    WHERE RecordTypeId = :rtId
+                      AND Drug_Test_Type__c = :TEST_TYPE_RANDOM
+                      AND AccountId != null
+                      AND Selection_Date__c != null
+                      AND Selection_Date__c > :holdCutoff
+              )
             LIMIT 50000
         ];
     }

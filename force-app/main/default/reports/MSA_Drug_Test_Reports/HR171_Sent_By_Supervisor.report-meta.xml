@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Report xmlns="http://soap.sforce.com/2006/04/metadata">
+    <name>HR-171 Sent By Supervisor</name>
+    <reportType>CaseList</reportType>
+    <format>Summary</format>
+    <groupingsDown>
+        <dateGranularity>Day</dateGranularity>
+        <field>Case.Availability_Supervisor_Email__c</field>
+        <sortOrder>Asc</sortOrder>
+    </groupingsDown>
+    <columns><field>Case.CaseNumber</field></columns>
+    <columns><field>Account.Name</field></columns>
+    <filter>
+        <criteriaItems>
+            <column>Case.HR171_Sent__c</column>
+            <operator>equals</operator>
+            <value>true</value>
+        </criteriaItems>
+    </filter>
+    <scope>organization</scope>
+    <showDetails>true</showDetails>
+</Report>

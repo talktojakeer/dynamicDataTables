@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Report xmlns="http://soap.sforce.com/2006/04/metadata">
+    <name>Supervisor Confirmation Outcomes</name>
+    <reportType>CaseList</reportType>
+    <format>Summary</format>
+    <groupingsDown>
+        <dateGranularity>Day</dateGranularity>
+        <field>Case.Availability_Confirmation__c</field>
+        <sortOrder>Asc</sortOrder>
+    </groupingsDown>
+    <columns><field>Case.CaseNumber</field></columns>
+    <filter>
+        <criteriaItems>
+            <column>Case.Availability_Confirmation__c</column>
+            <operator>notEqual</operator>
+            <value></value>
+        </criteriaItems>
+    </filter>
+    <chart>
+        <chartType>HorizontalBar</chartType>
+        <groupingColumn>Case.Availability_Confirmation__c</groupingColumn>
+        <chartSummaries>
+            <axisBinding>y</axisBinding>
+            <column>RowCount</column>
+        </chartSummaries>
+        <title>Yes vs No</title>
+        <size>Medium</size>
+    </chart>
+    <scope>organization</scope>
+    <showDetails>false</showDetails>
+</Report>

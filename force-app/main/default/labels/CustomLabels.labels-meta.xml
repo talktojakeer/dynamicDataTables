@@ -53,4 +53,12 @@ fir.hr2@mailinator.com</value>
         <shortDescription>Availability form base URL</shortDescription>
         <value>not-configured</value>
     </labels>
+    <labels>
+        <fullName>FAQP_Qual_Roster_User_Group</fullName>
+        <categories>FAQP</categories>
+        <language>en_US</language>
+        <protected>false</protected>
+        <shortDescription>Public group DeveloperName for Qual Roster user lookup</shortDescription>
+        <value>FAQP_Qual_Roster_Users</value>
+    </labels>
 </CustomLabels>

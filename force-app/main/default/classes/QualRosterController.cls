@@ -44,18 +44,27 @@ public with sharing class QualRosterController {
         }
         return result;
     }
+    @TestVisible
+    private static String rosterUserGroup = System.Label.FAQP_Qual_Roster_User_Group;
 
     @AuraEnabled(cacheable=true)
     public static List<UserResult> searchUsers(String searchKey) {
-        if (String.isBlank(searchKey) || searchKey.trim().length() < 1) {
-            return new List<UserResult>();
-        }
-        String keyword = '%' + searchKey.trim() + '%';
         List<UserResult> results = new List<UserResult>();
+        if (String.isBlank(searchKey) || searchKey.trim().length() < 1) {
+            return results;
+        }
+
+        Set<Id> allowedUserIds = getPublicGroupUserIds(rosterUserGroup);
+        if (allowedUserIds.isEmpty()) {
+            return results;
+        }
+
+        String keyword = '%' + searchKey.trim() + '%';
         for (User u : [
             SELECT Id, Name, Title
             FROM   User
-            WHERE  Name LIKE :keyword
+            WHERE  Id IN :allowedUserIds
+            AND    Name LIKE :keyword
             AND    IsActive = true
             ORDER BY Name ASC
             LIMIT 10
@@ -67,6 +76,41 @@ public with sharing class QualRosterController {
             results.add(ur);
         }
         return results;
+    }
+
+    @TestVisible
+    private static Set<Id> getPublicGroupUserIds(String groupDeveloperName) {
+        Set<Id> userIds = new Set<Id>();
+        if (String.isBlank(groupDeveloperName)) return userIds;
+
+        Set<Id> groupIds = new Map<Id, Group>([
+            SELECT Id FROM Group
+            WHERE  DeveloperName = :groupDeveloperName
+            AND    Type = 'Regular'
+            LIMIT  1
+        ]).keySet();
+
+        Set<Id> visited = new Set<Id>();
+        String userPrefix = User.SObjectType.getDescribe().getKeyPrefix();
+
+        while (!groupIds.isEmpty()) {
+            visited.addAll(groupIds);
+            Set<Id> nextGroupIds = new Set<Id>();
+            for (GroupMember gm : [
+                SELECT UserOrGroupId
+                FROM   GroupMember
+                WHERE  GroupId IN :groupIds
+            ]) {
+                Id memberId = gm.UserOrGroupId;
+                if (String.valueOf(memberId).startsWith(userPrefix)) {
+                    userIds.add(memberId);
+                } else if (!visited.contains(memberId)) {
+                    nextGroupIds.add(memberId);
+                }
+            }
+            groupIds = nextGroupIds;
+        }
+        return userIds;
     }
 
     @AuraEnabled(cacheable=false)

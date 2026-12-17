@@ -1,0 +1,30 @@
+Salesforce -->
+ salesCloud, serviceCloud, Marketing Cloud, Health Cloud, etc....
+ plug in play...
+
+ HP Company --> i will sell Laptops, 
+                    Marketing Cloud,
+                    salescloud,
+                    serviceCloud
+
+ Admin -->
+    1. Creating Application in salesforce.
+    2. What is Object? and What is fields and Relationships and formulas.
+    3. what is profiles and permission sets and sharing setting(OWD).
+    4. what is Page Layouts and Validation rules and RecordTypes.
+    5. Workflow Rules, Approval Process, Flows.
+    6. App Builder.
+    7. Dataloader and import wizard.
+    8. Reports and Dashboards.
+
+ Development -->
+    1. Apex Class & SOQL & SOSL -- (similar to java)
+    2. Apex Trigger -- To manager Data.
+    3. Aysnc Apex ( future Apex and Batch Apex and Queuable Apex and Schedule Apex)
+    4. Apex Test classes & Rest API's.
+    5. VF Pages.
+
+ LWC-->
+    1. HTML and JS to build light weight UI screens.
+
+ Agentforce-->

@@ -244,7 +244,7 @@
                                                             <input type="text" class="cell-input" disabled={isReadOnly} value={row.manufacturer} maxlength="50" data-detail-id={row.detailId} data-field="manufacturer" onblur={handleFieldBlur} placeholder="Enter manufacturer" />
                                                         </template>
                                                         <template if:false={row.isOtherType}>
-                                                            <template if:true={row.showName}>{row.manufacturer}</template>
+                                                            {row.manufacturer}
                                                         </template>
                                                     </td>
                                                     <td class="td-readonly">
@@ -252,7 +252,7 @@
                                                             <input type="text" class="cell-input" disabled={isReadOnly} value={row.model} maxlength="50" data-detail-id={row.detailId} data-field="model" onblur={handleFieldBlur} placeholder="Enter model" />
                                                         </template>
                                                         <template if:false={row.isOtherType}>
-                                                            <template if:true={row.showName}>{row.model}</template>
+                                                            {row.model}
                                                         </template>
                                                     </td>
                                                     <td class="td-readonly">

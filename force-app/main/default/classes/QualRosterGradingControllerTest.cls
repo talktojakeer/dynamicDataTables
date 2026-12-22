@@ -103,6 +103,23 @@ private class QualRosterGradingControllerTest {
 
     // ---- Signatures -------------------------------------------------------
     @isTest
+    static void testSaveSignatures_autoGeneratesPdfs() {
+        Set<Id> ids = new Map<Id, FIR_Qualification_Form__c>([
+            SELECT Id FROM FIR_Qualification_Form__c WHERE Qual_Roster_Label__c = :ROSTER
+        ]).keySet();
+
+        Test.startTest();
+        QualRosterGradingController.saveSignatures(ROSTER, VALID_SIG, null, null, null);
+        Test.stopTest(); // batch runs here
+
+        Integer links = [SELECT COUNT() FROM ContentDocumentLink WHERE LinkedEntityId IN :ids];
+        System.assertEquals(ids.size(), links, 'Signing the roster should attach an HR-74 PDF to every form');
+        for (FIR_Qualification_Form__c f : [SELECT Status__c FROM FIR_Qualification_Form__c WHERE Id IN :ids]) {
+            System.assertEquals('Generate PDF', f.Status__c, 'Status should move to Generate PDF');
+        }
+    }
+
+    @isTest
     static void testSaveSignatures_instructorOnly() {
         String sig = VALID_SIG;
         Test.startTest();

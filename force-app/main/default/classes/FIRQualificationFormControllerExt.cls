@@ -97,33 +97,39 @@ public class FIRQualificationFormControllerExt {
                    Qualification_Attempt__c, Attempt_Date__c
             FROM FIR_Weapon_Qualification_Detail__c
             WHERE FIR_Qualification_Form__c = :formId
+            ORDER BY Qualification_Attempt__c ASC NULLS LAST, Name ASC
         ];
 
         if (details.isEmpty()) {
             return rows;
         }
 
-        Map<String, FIR_Weapon_Qualification_Detail__c> detailByType =
-            new Map<String, FIR_Weapon_Qualification_Detail__c>();
-
+        // Group by weapon type, keeping the query order (attempt, then record).
+        Map<String, List<FIR_Weapon_Qualification_Detail__c>> detailsByType =
+            new Map<String, List<FIR_Weapon_Qualification_Detail__c>>();
         for (FIR_Weapon_Qualification_Detail__c detail : details) {
             if (String.isBlank(detail.Weapon_Type__c)) {
                 continue;
             }
-            if (!detailByType.containsKey(detail.Weapon_Type__c)) {
-                detailByType.put(detail.Weapon_Type__c, detail);
+            if (!detailsByType.containsKey(detail.Weapon_Type__c)) {
+                detailsByType.put(detail.Weapon_Type__c, new List<FIR_Weapon_Qualification_Detail__c>());
             }
+            detailsByType.get(detail.Weapon_Type__c).add(detail);
         }
 
+        // Official HR-74 order first, then any other types (e.g. Other).
         for (String weaponType : WEAPON_ORDER) {
-            if (detailByType.containsKey(weaponType)) {
-                rows.add(buildWeaponRow(detailByType.get(weaponType)));
+            if (detailsByType.containsKey(weaponType)) {
+                for (FIR_Weapon_Qualification_Detail__c d : detailsByType.get(weaponType)) {
+                    rows.add(buildWeaponRow(d));
+                }
             }
         }
-
-        for (String weaponType : detailByType.keySet()) {
+        for (String weaponType : detailsByType.keySet()) {
             if (!WEAPON_ORDER.contains(weaponType)) {
-                rows.add(buildWeaponRow(detailByType.get(weaponType)));
+                for (FIR_Weapon_Qualification_Detail__c d : detailsByType.get(weaponType)) {
+                    rows.add(buildWeaponRow(d));
+                }
             }
         }
 

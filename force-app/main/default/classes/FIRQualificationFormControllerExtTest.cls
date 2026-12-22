@@ -80,6 +80,38 @@ private class FIRQualificationFormControllerExtTest {
     }
 
     @isTest
+    static void testWeaponRows_sameTypeAllPrinted() {
+        // Three Pistol 1 rows (two pistols + a 2nd attempt) must all print.
+        FIR_Qualification_Form__c form = buildFormWithDetails();
+        List<FIR_Weapon_Qualification_Detail__c> pistols = new List<FIR_Weapon_Qualification_Detail__c>();
+        for (List<String> v : new List<List<String>>{
+                new List<String>{ 'P320', '1st' },
+                new List<String>{ 'P226', '1st' },
+                new List<String>{ 'P229', '2nd' } }) {
+            pistols.add(new FIR_Weapon_Qualification_Detail__c(
+                FIR_Qualification_Form__c = form.Id,
+                Weapon_Type__c            = 'Pistol 1',
+                Manufacturer__c           = 'Sig Sauer',
+                Model__c                  = v[0],
+                Qualification_Attempt__c  = v[1],
+                Qualified__c              = 'Yes'
+            ));
+        }
+        insert pistols;
+
+        Test.startTest();
+        List<FIRQualificationFormControllerExt.WeaponRow> rows = extFor(form).getWeaponRows();
+        Test.stopTest();
+
+        System.assertEquals(5, rows.size(), '3 pistol rows + Rifle + Other should all print');
+        System.assertEquals('Pistol 1', rows[0].weaponLabel, 'Pistol 1 comes first in HR-74 order');
+        System.assertEquals('Pistol 1', rows[2].weaponLabel, 'All pistol rows grouped together');
+        System.assertEquals('2nd', rows[2].qualAttempt, '1st attempts before 2nd');
+        System.assertEquals('Rifle', rows[3].weaponLabel, 'Rifle after pistols');
+        System.assertEquals('Taser X2', rows[4].weaponLabel, 'Other weapon last');
+    }
+
+    @isTest
     static void testSignatureUrls_bothQuoteStyles() {
         FIR_Qualification_Form__c form = buildFormWithDetails();
         // Double-quoted src with an HTML-encoded ampersand in the URL.

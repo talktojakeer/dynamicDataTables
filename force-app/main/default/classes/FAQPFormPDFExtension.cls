@@ -17,81 +17,103 @@ public class FAQPFormPDFExtension {
        // setCon.addFields(new List<String>{ 'FIR_Qualification_FormNumber' });
     }
    
-    // Action to generate and attach PDFs (called from VF page)
+    // Action to generate and attach PDFs (called from VF mass-action page)
     public PageReference generateAndAttachPDFs() {
         List<FIR_Qualification_Form__c> selectedForms = (List<FIR_Qualification_Form__c>) setCon.getSelected();
-       
+
         if (selectedForms.isEmpty()) {
             ApexPages.addMessage(new ApexPages.Message(ApexPages.Severity.ERROR, 'No Fire Arms Qualification Forms selected. Please select at least one Fire Arms Qualification Form.'));
             return null;
         }
-       
-        // List to hold new Files
-        List<ContentVersion> filesToInsert = new List<ContentVersion>();
-       
-        for (FIR_Qualification_Form__c c : selectedForms) {
-            // Render single PDF for this FIR_Qualification_Form
-            PageReference pdfPage = Page.FAQPFormPage;
-            pdfPage.getParameters().put('id', c.Id);
-           
-            Blob pdfBlob;
-            try {
-                pdfBlob = !Test.isRunningTest() ? pdfPage.getContentAsPDF() : Blob.valueOf('Test PDF'); // Handle test context
-            } catch (Exception e) {
-                ApexPages.addMessage(new ApexPages.Message(ApexPages.Severity.ERROR, 'Error generating PDF for Fire Arms Qualification Forms' + c.Test_Date__c+ ': ' + e.getMessage()));
-                continue; // Skip this one, proceed to next
-            }
-           
-            // Create ContentVersion (the File)
-            ContentVersion cv = new ContentVersion();
-            cv.Title = 'FIR_Qualification_Form Report - ' + c.Name;
-            cv.PathOnClient = 'FIR_Qualification_Form_Report_' + c.Name + '.pdf'; // Name as seen in Files
-            cv.VersionData = pdfBlob;
-            cv.IsMajorVersion = true; // Makes it visible immediately
-            filesToInsert.add(cv);
-        }
-       
-        if (!filesToInsert.isEmpty()) {
-            try {
-                insert filesToInsert;
-               
-                // Now link each File to its FIR_Qualification_Form via ContentDocumentLink
-                List<ContentDocumentLink> linksToInsert = new List<ContentDocumentLink>();
-                for (Integer i = 0; i < selectedForms.size(); i++) {
-                    FIR_Qualification_Form__c c = selectedForms[i];
-                    ContentVersion cv = filesToInsert[i]; // Matches order
-                   
-                    ContentDocumentLink cdl = new ContentDocumentLink();
-                    cdl.LinkedEntityId = c.Id; // Attach to this FIR_Qualification_Form
-                    cdl.ContentDocumentId = [SELECT ContentDocumentId FROM ContentVersion WHERE Id = :cv.Id LIMIT 1].ContentDocumentId;
-                    cdl.ShareType = 'V'; // Viewer permission
-                    cdl.Visibility = 'AllUsers'; // Visible to all (adjust if needed, e.g., 'InternalUsers')
-                    linksToInsert.add(cdl);
-                }
-               
-                insert linksToInsert;
 
-                // Mark the forms as PDF generated (don't downgrade one already Sent to HR).
-                Set<Id> pdfFormIds = new Set<Id>();
-                for (FIR_Qualification_Form__c c : selectedForms) pdfFormIds.add(c.Id);
-                List<FIR_Qualification_Form__c> statusUpdates = new List<FIR_Qualification_Form__c>();
-                for (FIR_Qualification_Form__c f : [
-                    SELECT Id, Status__c FROM FIR_Qualification_Form__c WHERE Id IN :pdfFormIds
-                ]) {
-                    if (f.Status__c != 'Sent to HR') {
-                        statusUpdates.add(new FIR_Qualification_Form__c(Id = f.Id, Status__c = 'Generate PDF'));
-                    }
-                }
-                if (!statusUpdates.isEmpty()) update statusUpdates;
-
-                ApexPages.addMessage(new ApexPages.Message(ApexPages.Severity.CONFIRM, 'PDFs generated and attached successfully to ' + selectedForms.size() + ' FIR_Qualification_Form(s).'));
-            } catch (Exception e) {
-                ApexPages.addMessage(new ApexPages.Message(ApexPages.Severity.ERROR, 'Error attaching PDFs: ' + e.getMessage()));
+        Set<Id> formIds = new Map<Id, FIR_Qualification_Form__c>(selectedForms).keySet();
+        try {
+            PdfResult result = generateAndAttach(formIds);
+            for (String err : result.errors.values()) {
+                ApexPages.addMessage(new ApexPages.Message(ApexPages.Severity.ERROR, err));
             }
+            if (!result.successIds.isEmpty()) {
+                ApexPages.addMessage(new ApexPages.Message(ApexPages.Severity.CONFIRM, 'PDFs generated and attached successfully to ' + result.successIds.size() + ' FIR_Qualification_Form(s).'));
+            }
+        } catch (Exception e) {
+            ApexPages.addMessage(new ApexPages.Message(ApexPages.Severity.ERROR, 'Error attaching PDFs: ' + e.getMessage()));
         }
-       
         return null; // Stay on page to show messages
     }
-   
 
+    // -----------------------------------------------------------------------
+    // Shared PDF logic - used by the VF mass action above and by
+    // FAQPFormPdfBatch (auto-generation after the roster is signed).
+    // Renders FAQPFormPage (HR-74) for each form, attaches it as a File and
+    // moves the form to 'Generate PDF' (never downgrades 'Sent to HR').
+    // getContentAsPDF counts as a callout: call this in a transaction with no
+    // uncommitted DML before it (VF action, or a batch with AllowsCallouts).
+    // -----------------------------------------------------------------------
+    public class PdfResult {
+        public Set<Id>         successIds = new Set<Id>();
+        public Map<Id, String> errors     = new Map<Id, String>();
+    }
+
+    public static PdfResult generateAndAttach(Set<Id> formIds) {
+        PdfResult result = new PdfResult();
+        if (formIds == null || formIds.isEmpty()) return result;
+
+        List<FIR_Qualification_Form__c> forms = [
+            SELECT Id, Name, Status__c
+            FROM   FIR_Qualification_Form__c
+            WHERE  Id IN :formIds
+        ];
+
+        // 1) Render every PDF first (callouts) - no DML until all are done.
+        List<ContentVersion>            filesToInsert = new List<ContentVersion>();
+        List<FIR_Qualification_Form__c> fileForms     = new List<FIR_Qualification_Form__c>(); // same order as filesToInsert
+        for (FIR_Qualification_Form__c f : forms) {
+            PageReference pdfPage = Page.FAQPFormPage;
+            pdfPage.getParameters().put('id', f.Id);
+            Blob pdfBlob;
+            try {
+                pdfBlob = !Test.isRunningTest() ? pdfPage.getContentAsPDF() : Blob.valueOf('Test PDF');
+            } catch (Exception e) {
+                result.errors.put(f.Id, 'Error generating PDF for ' + f.Name + ': ' + e.getMessage());
+                continue;
+            }
+            ContentVersion cv = new ContentVersion();
+            cv.Title          = 'FIR_Qualification_Form Report - ' + f.Name;
+            cv.PathOnClient   = 'FIR_Qualification_Form_Report_' + f.Name + '.pdf';
+            cv.VersionData    = pdfBlob;
+            cv.IsMajorVersion = true;
+            filesToInsert.add(cv);
+            fileForms.add(f);
+        }
+        if (filesToInsert.isEmpty()) return result;
+
+        // 2) Save the files and link each one to its form.
+        insert filesToInsert;
+
+        Map<Id, Id> docIdByVersionId = new Map<Id, Id>();
+        for (ContentVersion cv : [
+            SELECT Id, ContentDocumentId FROM ContentVersion WHERE Id IN :filesToInsert
+        ]) {
+            docIdByVersionId.put(cv.Id, cv.ContentDocumentId);
+        }
+
+        List<ContentDocumentLink>       links         = new List<ContentDocumentLink>();
+        List<FIR_Qualification_Form__c> statusUpdates = new List<FIR_Qualification_Form__c>();
+        for (Integer i = 0; i < filesToInsert.size(); i++) {
+            FIR_Qualification_Form__c f = fileForms[i];
+            links.add(new ContentDocumentLink(
+                LinkedEntityId    = f.Id,
+                ContentDocumentId = docIdByVersionId.get(filesToInsert[i].Id),
+                ShareType         = 'V',
+                Visibility        = 'AllUsers'
+            ));
+            if (f.Status__c != 'Sent to HR') {
+                statusUpdates.add(new FIR_Qualification_Form__c(Id = f.Id, Status__c = 'Generate PDF'));
+            }
+            result.successIds.add(f.Id);
+        }
+        insert links;
+        if (!statusUpdates.isEmpty()) update statusUpdates;
+        return result;
+    }
 }

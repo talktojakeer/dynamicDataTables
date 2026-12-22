@@ -411,6 +411,10 @@ public with sharing class QualRosterGradingController {
                 }
             }
             update forms;
+
+            // Roster is signed -> auto-generate the HR-74 PDF for every form in
+            // the background (same logic as the Generate PDF mass action).
+            FAQPFormPdfBatch.run(new Map<Id, FIR_Qualification_Form__c>(forms).keySet());
         } catch (AuraHandledException ahe) {
             throw ahe;
         } catch (Exception ex) {

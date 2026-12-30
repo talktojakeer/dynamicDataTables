@@ -292,9 +292,10 @@ public with sharing class QualRosterController {
                     if (String.isNotBlank(we.model))        det.Model__c         = we.model;
                     if (String.isNotBlank(we.sightType))    det.Sight_Type__c    = we.sightType;
 
-                    // Determine the attempt for this person + weapon this period.
+                    
                     if (String.isNotBlank(we.weaponType)) {
-                        String pkey = mp.contactId + '|' + we.weaponType;
+                        String pkey = weaponKey(mp.contactId, we.weaponType,
+                                                we.manufacturer, we.model, we.sightType);
                         Integer nextInt = failedMax.containsKey(pkey)
                                           ? failedMax.get(pkey) + 1
                                           : 1;
@@ -321,7 +322,8 @@ public with sharing class QualRosterController {
     /**
      * Highest FAILED (Qualified = 'No') attempt for each contact+weapon within
      * the same period as refDate. Qualified = 'Yes' and ungraded records are
-     * excluded. Keyed "contactId|weaponType" -> max failed attempt int.
+     * excluded. Keyed by weaponKey (contact + type + manufacturer + model +
+     * sight) -> max failed attempt int.
      */
     private static Map<String, Integer> maxFailedAttemptThisPeriod(Set<Id> contactIds, Date refDate) {
         Map<String, Integer> out = new Map<String, Integer>();
@@ -330,7 +332,8 @@ public with sharing class QualRosterController {
         Date pEnd   = QualRosterGradingController.periodEnd(refDate);
 
         for (FIR_Weapon_Qualification_Detail__c d : [
-            SELECT Weapon_Type__c, Qualification_Attempt__c, Attempt_Date__c,
+            SELECT Weapon_Type__c, Manufacturer__c, Model__c, Sight_Type__c,
+                   Qualification_Attempt__c, Attempt_Date__c,
                    FIR_Qualification_Form__r.ContactName__c,
                    FIR_Qualification_Form__r.Test_Date__c
             FROM   FIR_Weapon_Qualification_Detail__c
@@ -343,13 +346,31 @@ public with sharing class QualRosterController {
                        : d.FIR_Qualification_Form__r.Test_Date__c;
             if (eff == null || eff < pStart || eff > pEnd) continue;
 
-            String key = d.FIR_Qualification_Form__r.ContactName__c + '|' + d.Weapon_Type__c;
+            String key = weaponKey(d.FIR_Qualification_Form__r.ContactName__c, d.Weapon_Type__c,
+                                   d.Manufacturer__c, d.Model__c, d.Sight_Type__c);
             Integer a  = QualRosterGradingController.attemptToInt(d.Qualification_Attempt__c);
             if (!out.containsKey(key) || a > out.get(key)) {
                 out.put(key, a);
             }
         }
         return out;
+    }
+
+    /**
+     * Identity of one weapon for attempt counting:
+     * contact | type | manufacturer | model | sight (trimmed, case-insensitive).
+     * Blank parts are kept as '' so they still compare consistently.
+     */
+    @TestVisible
+    private static String weaponKey(String contactId, String weaponType,
+                                    String manufacturer, String model, String sightType) {
+        return String.join(new List<String>{
+            norm(contactId), norm(weaponType), norm(manufacturer), norm(model), norm(sightType)
+        }, '|');
+    }
+
+    private static String norm(String v) {
+        return String.isBlank(v) ? '' : v.trim().toLowerCase();
     }
 
     // ═══════════════════════════════════════════════════════════════════════

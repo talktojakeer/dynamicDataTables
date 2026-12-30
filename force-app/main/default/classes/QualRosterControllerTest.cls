@@ -99,6 +99,93 @@ private class QualRosterControllerTest {
     }
 
     // ---- addToRoster (JSON payload) --------------------------------------
+    // Attempt numbering: counted per weapon (type + manufacturer + model + sight).
+    private static Map<String, Object> weapon(String type, String mfr, String model, String sight) {
+        return new Map<String, Object>{
+            'weaponType' => type, 'manufacturer' => mfr, 'model' => model, 'sightType' => sight
+        };
+    }
+
+    private static Map<String, String> attemptsByModel(String rosterLabel) {
+        Map<String, String> out = new Map<String, String>();
+        for (FIR_Weapon_Qualification_Detail__c d : [
+            SELECT Model__c, Qualification_Attempt__c FROM FIR_Weapon_Qualification_Detail__c
+            WHERE FIR_Qualification_Form__r.Qual_Roster_Label__c = :rosterLabel
+            ORDER BY CreatedDate, Name
+        ]) {
+            String k = d.Model__c;
+            while (out.containsKey(k)) k += '+';   // same model twice -> P226, P226+
+            out.put(k, d.Qualification_Attempt__c);
+        }
+        return out;
+    }
+
+    @isTest
+    static void testAttempts_differentGunsSameRosterBothFirst() {
+        Account p = [SELECT PersonContactId FROM Account WHERE IsPersonAccount = true LIMIT 1];
+        String payload = JSON.serialize(new List<Object>{ new Map<String, Object>{
+            'contactId' => p.PersonContactId,
+            'weaponEntries' => new List<Object>{
+                weapon('Pistol 1', 'Sig Sauer', 'P226', 'Iron Sight'),
+                weapon('Pistol 1', 'Sig Sauer', 'P229', 'Optic'),
+                weapon('Pistol 1', 'Sig Sauer', 'P226', 'Iron Sight')   // same gun again
+            }
+        }});
+
+        Test.startTest();
+        QualRosterController.addToRoster(payload, null, Date.today(), null, null, 'ATT-1');
+        Test.stopTest();
+
+        Map<String, String> a = attemptsByModel('ATT-1');
+        System.assertEquals('1st', a.get('P226'),  'First P226 -> 1st');
+        System.assertEquals('1st', a.get('P229'),  'Different gun (P229) -> 1st, not 2nd');
+        System.assertEquals('2nd', a.get('P226+'), 'Same gun twice in one save -> 2nd');
+    }
+
+    @isTest
+    static void testAttempts_priorFailureOnlyCountsSameGun() {
+        Account p = [SELECT PersonContactId FROM Account WHERE IsPersonAccount = true LIMIT 1];
+        String first = JSON.serialize(new List<Object>{ new Map<String, Object>{
+            'contactId' => p.PersonContactId,
+            'weaponEntries' => new List<Object>{ weapon('Rifle', 'Daniel Defense', 'DDM4', 'Iron Sight') }
+        }});
+        QualRosterController.addToRoster(first, null, Date.today(), null, null, 'ATT-PRIOR');
+        // Mark that attempt as failed.
+        List<FIR_Weapon_Qualification_Detail__c> prior = [
+            SELECT Id FROM FIR_Weapon_Qualification_Detail__c
+            WHERE FIR_Qualification_Form__r.Qual_Roster_Label__c = 'ATT-PRIOR'];
+        prior[0].Qualified__c = 'No';
+        update prior;
+
+        String second = JSON.serialize(new List<Object>{ new Map<String, Object>{
+            'contactId' => p.PersonContactId,
+            'weaponEntries' => new List<Object>{
+                weapon('Rifle', 'Daniel Defense', 'DDM4', 'Iron Sight'),   // re-shoot same gun
+                weapon('Rifle', 'Heckler Koch', '762 A1', 'Optic')         // different gun
+            }
+        }});
+
+        Test.startTest();
+        QualRosterController.addToRoster(second, null, Date.today(), null, null, 'ATT-NEXT');
+        Test.stopTest();
+
+        Map<String, String> a = attemptsByModel('ATT-NEXT');
+        System.assertEquals('2nd', a.get('DDM4'),   'Re-shoot of the failed gun -> 2nd');
+        System.assertEquals('1st', a.get('762 A1'), 'Different gun is not affected by the failure');
+    }
+
+    @isTest
+    static void testWeaponKey_normalised() {
+        System.assertEquals(
+            QualRosterController.weaponKey('003A', 'Rifle', ' Sig ', 'MCX', 'Optic'),
+            QualRosterController.weaponKey('003A', 'rifle', 'sig', 'mcx', 'OPTIC'),
+            'Key ignores case and surrounding spaces');
+        System.assertNotEquals(
+            QualRosterController.weaponKey('003A', 'Rifle', 'Sig', 'MCX', 'Optic'),
+            QualRosterController.weaponKey('003A', 'Rifle', 'Sig', 'MCX', 'Iron Sight'),
+            'Different sight = different weapon');
+    }
+
     @isTest
     static void testAddToRoster() {
         Account p = [SELECT Id, PersonContactId FROM Account WHERE IsPersonAccount = true LIMIT 1];

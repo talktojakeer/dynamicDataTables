@@ -117,9 +117,10 @@ public with sharing class QualRosterGradingController {
         wrapper.lightCondition = first.Light_Condition__c != null ? first.Light_Condition__c : '';
         wrapper.instructorName = first.Firearms_Instrutor__r != null
                                  ? first.Firearms_Instrutor__r.Name : '';
-        // Roster is locked (read-only) once it reaches these statuses.
+        // Roster is locked (read-only) once any form reaches a locked status
+        // (signed -> Generate PDF -> Sent to HR / Completed).
         wrapper.status     = first.Status__c != null ? first.Status__c : '';
-        wrapper.isReadOnly = (wrapper.status == 'Ready for Pdf' || wrapper.status == 'Completed');
+        wrapper.isReadOnly = isRosterLocked(forms);
 
         // Derive recruit class name from first Contact's ACR
         if (first.ContactName__c != null) {
@@ -290,6 +291,18 @@ public with sharing class QualRosterGradingController {
         String qualified90,
         String otherWeaponType
     ) {
+        // Server-side backstop: no edits once the roster is locked.
+        List<FIR_Weapon_Qualification_Detail__c> parent = [
+            SELECT FIR_Qualification_Form__r.Status__c
+            FROM   FIR_Weapon_Qualification_Detail__c
+            WHERE  Id = :detailId
+            LIMIT  1
+        ];
+        if (!parent.isEmpty() && parent[0].FIR_Qualification_Form__r != null
+                && LOCKED_STATUSES.contains(parent[0].FIR_Qualification_Form__r.Status__c)) {
+            throw lockedException();
+        }
+
         try {
             FIR_Weapon_Qualification_Detail__c detail =
                 new FIR_Weapon_Qualification_Detail__c(Id = detailId);
@@ -305,6 +318,29 @@ public with sharing class QualRosterGradingController {
         } catch (Exception ex) {
             throw new AuraHandledException('Save failed: ' + ex.getMessage());
         }
+    }
+
+    // Statuses at which a roster is read-only. 'Ready for Pdf' kept for
+    // older records created before the status lifecycle change.
+    @TestVisible
+    private static final Set<String> LOCKED_STATUSES = new Set<String>{
+        'Generate PDF', 'Sent to HR', 'Completed', 'Ready for Pdf'
+    };
+
+    @TestVisible
+    private static Boolean isRosterLocked(List<FIR_Qualification_Form__c> forms) {
+        if (forms == null) return false;
+        for (FIR_Qualification_Form__c f : forms) {
+            if (f.Status__c != null && LOCKED_STATUSES.contains(f.Status__c)) return true;
+        }
+        return false;
+    }
+
+    private static AuraHandledException lockedException() {
+        String msg = 'This roster has already been signed and is read-only.';
+        AuraHandledException e = new AuraHandledException(msg);
+        e.setMessage(msg);
+        return e;
     }
 
     // -----------------------------------------------------------------------
@@ -389,6 +425,10 @@ public with sharing class QualRosterGradingController {
             ];
             if (forms.isEmpty()) {
                 throw new AuraHandledException('No qualification forms found for this roster.');
+            }
+            // Already signed / PDF generated -> no re-signing (avoids duplicate PDFs).
+            if (isRosterLocked(forms)) {
+                throw lockedException();
             }
             for (FIR_Qualification_Form__c f : forms) {
                 f.Firearms_Instructor_Signature__c = instructorHtml;

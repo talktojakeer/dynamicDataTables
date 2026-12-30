@@ -103,6 +103,50 @@ private class QualRosterGradingControllerTest {
 
     // ---- Signatures -------------------------------------------------------
     @isTest
+    static void testRosterLockedAfterSigning() {
+        // Move the roster to Generate PDF (as signing does).
+        List<FIR_Qualification_Form__c> forms = [
+            SELECT Id FROM FIR_Qualification_Form__c WHERE Qual_Roster_Label__c = :ROSTER];
+        for (FIR_Qualification_Form__c f : forms) f.Status__c = 'Generate PDF';
+        update forms;
+        FIR_Weapon_Qualification_Detail__c det = [
+            SELECT Id FROM FIR_Weapon_Qualification_Detail__c
+            WHERE FIR_Qualification_Form__c IN :forms LIMIT 1];
+
+        String rowErr, signErr;
+        Test.startTest();
+        QualRosterGradingController.RosterGradingWrapper w =
+            QualRosterGradingController.getRosterGradingData(ROSTER);
+        try {
+            QualRosterGradingController.saveGradingRow(
+                det.Id, 'M', 'X', 'Iron Sight', 'DI', '1st', 'Yes', 'No', null);
+        } catch (AuraHandledException e) { rowErr = e.getMessage(); }
+        try {
+            QualRosterGradingController.saveSignatures(ROSTER, VALID_SIG, null, null, null);
+        } catch (AuraHandledException e) { signErr = e.getMessage(); }
+        Test.stopTest();
+
+        System.assert(w.isReadOnly, 'Generate PDF roster must be read-only');
+        System.assert(rowErr != null && rowErr.contains('read-only'), 'Row save blocked when locked');
+        System.assert(signErr != null && signErr.contains('read-only'), 'Re-signing blocked when locked');
+    }
+
+    @isTest
+    static void testIsRosterLocked_statuses() {
+        for (String st : new List<String>{ 'Generate PDF', 'Sent to HR', 'Completed', 'Ready for Pdf' }) {
+            System.assert(QualRosterGradingController.isRosterLocked(
+                new List<FIR_Qualification_Form__c>{ new FIR_Qualification_Form__c(Status__c = st) }),
+                st + ' should lock the roster');
+        }
+        for (String st : new List<String>{ 'Pending grading', 'Graded' }) {
+            System.assert(!QualRosterGradingController.isRosterLocked(
+                new List<FIR_Qualification_Form__c>{ new FIR_Qualification_Form__c(Status__c = st) }),
+                st + ' should stay editable');
+        }
+        System.assert(!QualRosterGradingController.isRosterLocked(null), 'Null list is not locked');
+    }
+
+    @isTest
     static void testSaveSignatures_autoGeneratesPdfs() {
         Set<Id> ids = new Map<Id, FIR_Qualification_Form__c>([
             SELECT Id FROM FIR_Qualification_Form__c WHERE Qual_Roster_Label__c = :ROSTER

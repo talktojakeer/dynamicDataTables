@@ -11,6 +11,7 @@ import RECORD_TYPE_ID              from '@salesforce/schema/Account.RecordTypeId
 import { getObjectInfo }           from 'lightning/uiObjectInfoApi';
 
 const FAQP_ACCOUNT_RT = 'FAQP_Account';
+const GROUP_MODEL_REQUIRED_MSG = 'Please select a Group Model: Manual or File Upload';
 const NAME_PATTERN    = /^[A-Z]20[0-9]{2}$/;
 
 export default class RecruitClassNewButton extends LightningElement {
@@ -44,6 +45,7 @@ export default class RecruitClassNewButton extends LightningElement {
         }
     }
     selectedModel       = '';
+    showModelError      = false;   // Story 5: highlight Group Model when missed
     showFileUpload      = false;
     showManualSelection = false;
     showScreenOne       = true;
@@ -75,7 +77,8 @@ export default class RecruitClassNewButton extends LightningElement {
         if (data) {
             const rtMap = data.recordTypeInfos;
             this.recordTypeId = Object.keys(rtMap).find(
-                id => rtMap[id].name === FAQP_ACCOUNT_RT
+                // developerName is stable across orgs; name is the label.
+                id => rtMap[id].developerName === FAQP_ACCOUNT_RT
             );
         } else if (error) {
             this.showToast('Error', 'Failed to load record type info.', 'error');
@@ -122,7 +125,10 @@ export default class RecruitClassNewButton extends LightningElement {
         }
     }
 
-    // --- Recruit model toggle ------------------------------------------------
+    // --- Group Model (Manual / File Upload) -----------------------------------
+    get modelFieldsetClass() {
+        return 'slds-form-element group-model' + (this.showModelError ? ' slds-has-error' : '');
+    }
     handleRecruitModelSelect(event) {
         const clicked = event.currentTarget;
         const buttons = this.refs.modelBtnGroup.children;
@@ -130,7 +136,8 @@ export default class RecruitClassNewButton extends LightningElement {
             btn.variant = 'neutral';
         }
         clicked.variant = 'brand';
-        this.selectedModel = event.target.label;
+        this.selectedModel  = event.target.label;
+        this.showModelError = false;
     }
 
     // --- Navigation ----------------------------------------------------------
@@ -220,7 +227,8 @@ export default class RecruitClassNewButton extends LightningElement {
             return false;
         }
         if (!this.selectedModel) {
-            this.showToast('Error', 'Please select a Recruit model.', 'error');
+            this.showModelError = true;
+            this.showToast('Error', GROUP_MODEL_REQUIRED_MSG, 'error');
             return false;
         }
         if (!this.isDuplicateClassName) {
@@ -371,6 +379,7 @@ export default class RecruitClassNewButton extends LightningElement {
 
     handleClose() {
         this.isOpen = false;
+        this.showModelError = false;
         this.dispatchEvent(new CustomEvent('close'));
     }
 

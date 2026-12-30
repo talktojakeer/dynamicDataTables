@@ -125,3 +125,13 @@
     font-style: italic;
 }
 /* ─────────────────────────────────────────────────────────────────────── */
+/* Story 5: Group Model required - red outline on the buttons when missed */
+.group-model.slds-has-error lightning-button-group {
+    display: inline-block;
+    border: 1px solid #ea001e;
+    border-radius: 0.25rem;
+    padding: 2px;
+}
+.group-model .slds-form-element__help {
+    color: #ea001e;
+}

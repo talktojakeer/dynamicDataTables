@@ -233,7 +233,7 @@
                                                     </td>
                                                     <td class="td-weapon-type">
                                                         <template if:true={row.isOtherType}>
-                                                            <input type="text" class="cell-input" disabled={isReadOnly} value={row.otherWeaponType} maxlength="255" data-detail-id={row.detailId} data-field="otherWeaponType" onblur={handleFieldBlur} placeholder="Enter weapon type" />
+                                                            <input type="text" class={row.otherWeaponTypeClass} disabled={isReadOnly} value={row.otherWeaponType} maxlength="255" data-detail-id={row.detailId} data-field="otherWeaponType" onblur={handleFieldBlur} placeholder="Enter weapon type *" required aria-required="true" />
                                                         </template>
                                                         <template if:false={row.isOtherType}>
                                                             <span class="wt-label">{row.weaponType}</span>
@@ -241,7 +241,7 @@
                                                     </td>
                                                     <td class="td-readonly">
                                                         <template if:true={row.isOtherType}>
-                                                            <input type="text" class="cell-input" disabled={isReadOnly} value={row.manufacturer} maxlength="50" data-detail-id={row.detailId} data-field="manufacturer" onblur={handleFieldBlur} placeholder="Enter manufacturer" />
+                                                            <input type="text" class={row.manufacturerClass} disabled={isReadOnly} value={row.manufacturer} maxlength="50" data-detail-id={row.detailId} data-field="manufacturer" onblur={handleFieldBlur} placeholder="Enter manufacturer *" required aria-required="true" />
                                                         </template>
                                                         <template if:false={row.isOtherType}>
                                                             {row.manufacturer}
@@ -249,7 +249,7 @@
                                                     </td>
                                                     <td class="td-readonly">
                                                         <template if:true={row.isOtherType}>
-                                                            <input type="text" class="cell-input" disabled={isReadOnly} value={row.model} maxlength="50" data-detail-id={row.detailId} data-field="model" onblur={handleFieldBlur} placeholder="Enter model" />
+                                                            <input type="text" class={row.modelClass} disabled={isReadOnly} value={row.model} maxlength="50" data-detail-id={row.detailId} data-field="model" onblur={handleFieldBlur} placeholder="Enter model *" required aria-required="true" />
                                                         </template>
                                                         <template if:false={row.isOtherType}>
                                                             {row.model}
@@ -257,14 +257,19 @@
                                                     </td>
                                                     <td class="td-readonly">
                                                         <template if:true={row.isOtherType}>
-                                                            <input type="text" class="cell-input" disabled={isReadOnly} value={row.sightType} maxlength="50" data-detail-id={row.detailId} data-field="sightType" onblur={handleFieldBlur} placeholder="Enter sight type" />
+                                                            <select class={row.sightTypeClass} disabled={isReadOnly} data-detail-id={row.detailId} data-field="sightType" onchange={handleSelectChange} required aria-required="true">
+                                                                <option value="">-- Select * --</option>
+                                                                <template for:each={row.sightTypeOptionsForRow} for:item="opt">
+                                                                    <option key={opt.value} value={opt.value} selected={opt.selected}>{opt.label}</option>
+                                                                </template>
+                                                            </select>
                                                         </template>
                                                         <template if:false={row.isOtherType}>
                                                             {row.sightType}
                                                         </template>
                                                     </td>
                                                     <td>
-                                                        <select class="cell-select" disabled={isReadOnly} data-detail-id={row.detailId} data-field="weaponCode" onchange={handleSelectChange}>
+                                                        <select class={row.weaponCodeClass} disabled={isReadOnly} data-detail-id={row.detailId} data-field="weaponCode" onchange={handleSelectChange}>
                                                             <option value="">--</option>
                                                             <template for:each={row.weaponCodeOptionsForRow} for:item="opt">
                                                                 <option key={opt.value} value={opt.value} selected={opt.selected}>{opt.value}</option>

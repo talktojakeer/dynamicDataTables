@@ -43,10 +43,10 @@
                             </div>
                         </div>
 
-                        <fieldset class="slds-form-element">
+                        <fieldset class={modelFieldsetClass}>
                             <legend class="slds-form-element__legend slds-form-element__label"
                                     style="padding-left: 25px;">
-                                Select Recruit model: {selectedModel}
+                                <abbr class="slds-required" title="required">*</abbr>Group Model<template if:true={selectedModel}>: {selectedModel}</template>
                             </legend>
                             <div class="slds-form-element__control" style="padding-left: 25px;">
                                 <lightning-button-group lwc:ref="modelBtnGroup">
@@ -62,6 +62,11 @@
                                         onclick={handleRecruitModelSelect}>
                                     </lightning-button>
                                 </lightning-button-group>
+                                <template if:true={showModelError}>
+                                    <div class="slds-form-element__help" role="alert">
+                                        Please select a Group Model: Manual or File Upload
+                                    </div>
+                                </template>
                             </div>
                         </fieldset>
                     </template>

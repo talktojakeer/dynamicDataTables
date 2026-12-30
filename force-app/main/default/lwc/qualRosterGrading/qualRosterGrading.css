@@ -594,3 +594,10 @@ tr.high-attempt:hover > td { background-color: #fbddd9; }
 
 .td-weapon-type { min-width:120px; }
 .wt-label { font-size:13px; color:#3e3e3c; }
+/* Story 3: required field missing on an Other weapon row */
+.cell-required-error,
+.cell-required-error:hover {
+    border: 1px solid #ea001e !important;
+    background: #fef1f1 !important;
+    box-shadow: 0 0 0 1px rgba(234, 0, 30, 0.25);
+}

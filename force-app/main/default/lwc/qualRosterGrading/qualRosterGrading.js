@@ -16,6 +16,16 @@ import getAvailableEmployees       from '@salesforce/apex/QualRosterGradingContr
 import addToRoster                 from '@salesforce/apex/QualRosterGradingController.addToRoster';
 import createEmployee              from '@salesforce/apex/QualRosterGradingController.createEmployee';
 
+// Story 3: required fields for an "Other" weapon row (field -> label).
+const OTHER_WEAPON = 'Other';
+const OTHER_REQUIRED_FIELDS = [
+    { field: 'otherWeaponType', label: 'Weapon Type' },
+    { field: 'manufacturer',    label: 'Manufacturer' },
+    { field: 'model',           label: 'Model' },
+    { field: 'sightType',       label: 'Sight Type' },
+    { field: 'weaponCode',      label: 'Weapon Code' }
+];
+
 export default class QualRosterGrading extends LightningElement {
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -297,8 +307,26 @@ export default class QualRosterGrading extends LightningElement {
 
     @wire(getPicklistValues, { recordTypeId: '$_rtId', fieldApiName: WEAPON_TYPE_FIELD })
     weaponTypePicklist;
-    @wire(getPicklistValues, { recordTypeId: '$_rtId', fieldApiName: SIGHT_FIELD })
     sightPicklist;
+    @wire(getPicklistValues, { recordTypeId: '$_rtId', fieldApiName: SIGHT_FIELD })
+    wiredSightPicklist(result) {
+        this.sightPicklist = result;
+        // Other rows build their Sight Type dropdown from this list - re-enrich
+        // if grading data arrived before the picklist.
+        if (result && result.data && this.gradingData) {
+            this.gradingData = this.enrichData(this.gradingData);
+        }
+    }
+
+    // Sight Type options for an "Other" weapon: values mapped to Other in the
+    // dependent picklist; falls back to every active Sight Type value.
+    get otherSightOptions() {
+        const dep = this._dependentOptions(this.sightPicklist, OTHER_WEAPON);
+        if (dep.length) return dep;
+        return (this.sightPicklist && this.sightPicklist.data)
+            ? this.sightPicklist.data.values.map(o => ({ label: o.label, value: o.value }))
+            : [];
+    }
     @wire(getPicklistValues, { recordTypeId: '$_rtId', fieldApiName: MANUFACTURER_FIELD })
     manufacturerPicklist;
     @wire(getPicklistValues, { recordTypeId: '$_rtId', fieldApiName: MODEL_FIELD })
@@ -331,13 +359,15 @@ export default class QualRosterGrading extends LightningElement {
         return this.addManufacturer ? this._dependentOptions(this.modelPicklist, this.addManufacturer) : [];
     }
     get sightTypeOptions() {
-        return (!this.addWeaponType || this.isOtherWeaponType)
-            ? [] : this._dependentOptions(this.sightPicklist, this.addWeaponType);
+        if (!this.addWeaponType) return [];
+        return this.isOtherWeaponType
+            ? this.otherSightOptions
+            : this._dependentOptions(this.sightPicklist, this.addWeaponType);
     }
 
     get isManufacturerDisabled() { return !this.addWeaponType || this.isOtherWeaponType; }
     get isModelDisabled()        { return !this.addManufacturer; }
-    get isSightTypeDisabled()    { return !this.addWeaponType || this.isOtherWeaponType; }
+    get isSightTypeDisabled()    { return !this.addWeaponType; }
 
     _toOptions(vals) { return (vals || []).map(v => ({ label: v, value: v })); }
 
@@ -662,12 +692,36 @@ export default class QualRosterGrading extends LightningElement {
         const attemptNum   = ATTEMPTS.indexOf(qualificationAttempt) + 1; // 0 if none
         const isHighAttempt = attemptNum >= 5;
 
+        // Other weapon: Sight Type dropdown + required-field highlighting.
+        const isOtherType = (row.weaponType || '') === OTHER_WEAPON;
+        let sightTypeOptionsForRow = [];
+        let sightValueMissingFromList = false;
+        if (isOtherType) {
+            sightTypeOptionsForRow = this.otherSightOptions.map(o => ({
+                value: o.value, label: o.label, selected: o.value === sightType
+            }));
+            // Keep a legacy free-text value visible until it is changed.
+            sightValueMissingFromList = !!sightType && !sightTypeOptionsForRow.some(o => o.selected);
+            if (sightValueMissingFromList) {
+                sightTypeOptionsForRow.unshift({ value: sightType, label: sightType + ' (not in list)', selected: true });
+            }
+        }
+        const missing = isOtherType ? this._missingOtherFields({ ...row, manufacturer, model, sightType, weaponCode }) : [];
+        const showErr = this._showRequiredErrors && isOtherType;
+        const errCls  = (f, base) => base + (showErr && missing.includes(f) ? ' cell-required-error' : '');
+
         return {
             ...row,
             manufacturer,
             model,
             sightType,
             weaponCode,
+            sightTypeOptionsForRow,
+            otherWeaponTypeClass: errCls('otherWeaponType', 'cell-input'),
+            manufacturerClass   : errCls('manufacturer',    'cell-input'),
+            modelClass          : errCls('model',           'cell-input'),
+            sightTypeClass      : errCls('sightType',       'cell-select'),
+            weaponCodeClass     : errCls('weaponCode',      'cell-select'),
             qualificationAttempt,
             qualified,
             qualified90,
@@ -676,7 +730,7 @@ export default class QualRosterGrading extends LightningElement {
             attemptOptionsForRow,
             isHighAttempt,
             rowHighlightClass  : isHighAttempt ? 'grading-row high-attempt' : 'grading-row',
-            isOtherType        : (row.weaponType || '') === 'Other',
+            isOtherType,
             qualifiedYes       : isQualified,
             qualifiedNo        : !isQualified,
             qualified90Yes     : isQualified90,
@@ -753,6 +807,7 @@ export default class QualRosterGrading extends LightningElement {
                     model               : currentRow.model               || '',
                     sightType           : currentRow.sightType           || '',
                     weaponCode          : currentRow.weaponCode          || '',
+                    otherWeaponType     : currentRow.otherWeaponType     || '',
                     qualificationAttempt: currentRow.qualificationAttempt || '',
                     qualified           : currentRow.qualified           || '',
                     qualified90         : currentRow.qualified90         || ''
@@ -849,7 +904,49 @@ export default class QualRosterGrading extends LightningElement {
         // Always allow saving - the displayed values (including defaults like
         // "No" / "1st") are valid results to record and certify, even if the
         // grader did not manually change anything.
+        // Story 3: an "Other" weapon must have every required field filled in.
+        if (!this._validateOtherWeaponRows()) return;
         this.openSignatureModal();
+    }
+
+    // ── Story 3: Other weapon required fields ───────────────────────────────
+    _showRequiredErrors = false;
+
+    _missingOtherFields(row) {
+        return OTHER_REQUIRED_FIELDS
+            .filter(f => !String(row[f.field] || '').trim())
+            .map(f => f.field);
+    }
+
+    // Returns true when every Other row is complete. Otherwise highlights the
+    // empty cells, opens the Other weapon tab and lists who is missing what.
+    _validateOtherWeaponRows() {
+        const problems = [];
+        let firstSection = null;
+        this.gradingData.weaponSections.forEach(section => {
+            (section.rows || []).forEach(row => {
+                if (!row.isOtherType) return;
+                const missing = this._missingOtherFields(row);
+                if (missing.length) {
+                    if (!firstSection) firstSection = section.weaponType;
+                    const labels = OTHER_REQUIRED_FIELDS
+                        .filter(f => missing.includes(f.field)).map(f => f.label);
+                    problems.push(`${row.memberName || 'Unnamed'} (${labels.join(', ')})`);
+                }
+            });
+        });
+
+        this._showRequiredErrors = problems.length > 0;
+        this.gradingData = this.enrichData(this.gradingData); // refresh highlight
+        if (!problems.length) return true;
+
+        if (firstSection) this.selectedWeapon = firstSection;
+        this.dispatchEvent(new ShowToastEvent({
+            title  : 'Required fields missing for Other weapon',
+            message: 'Please complete: ' + problems.join('; '),
+            variant: 'error', mode: 'sticky'
+        }));
+        return false;
     }
 
     // ── Signature capture ───────────────────────────────────────────────────

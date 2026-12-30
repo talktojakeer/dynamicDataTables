@@ -221,7 +221,16 @@ export default class CreateQualRoster extends LightningElement {
     get isMassSightTypeDisabled()  { return !this.massWeaponType || this.isOtherWeaponType; }
     get isMassApplyDisabled()      { return !this.massWeaponType || !this.hasCheckedRows; }
 
-    handleMassWeaponTypeChange(event)   { this.massWeaponType = event.target.value; this.massManufacturer = ''; this.massModel = ''; this.massSightType = ''; }
+    handleMassWeaponTypeChange(event) {
+        this.massWeaponType   = event.target.value;
+        this.massManufacturer = '';
+        this.massModel        = '';
+        this.massSightType    = '';
+        setTimeout(() => {
+            const sightEl = this.template.querySelector('select[data-mass="sight"]');
+            if (sightEl) sightEl.value = '';
+        }, 0);
+    }
     handleMassManufacturerChange(event) { this.massManufacturer = event.target.value; this.massModel = ''; }
     handleMassModelChange(event)        { this.massModel = event.target.value; }
     handleMassSightTypeChange(event)    { this.massSightType = event.target.value; }

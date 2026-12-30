@@ -1,4 +1,3 @@
-
 public with sharing class FAQPFormPdfBatch
         implements Database.Batchable<SObject>, Database.AllowsCallouts, Database.Stateful {
 

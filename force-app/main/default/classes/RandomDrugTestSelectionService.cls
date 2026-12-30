@@ -1,4 +1,3 @@
-
 public with sharing class RandomDrugTestSelectionService {
 
     // ===== ADJUST THESE TO MATCH THE ORG METADATA =====
